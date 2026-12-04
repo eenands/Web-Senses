@@ -266,9 +266,10 @@ input[type=text]{font-size:12px;letter-spacing:.5px}
   nav button[data-tab="rede"]{display:none}
   .config-topo{display:block; margin-bottom:10px}
   /* aranha grande e discreta no espaço livre ao lado do mapa */
-  .aranha-deco{display:block; flex:1 1 0; min-height:0; margin-top:auto; max-height:230px;
-    color:var(--panel); --olho:var(--red); padding:10px 20px 4px}
-  .aranha-deco svg{max-width:280px; margin:0 auto}
+  /* ocupa todo o espaço livre da coluna e fica no meio dele */
+  .aranha-deco{display:flex; align-items:center; justify-content:center; flex:1 1 0; min-height:0;
+    color:var(--panel); --olho:var(--red); padding:10px 20px}
+  .aranha-deco svg{width:100%; max-width:280px; height:auto; max-height:100%}
   html[data-theme="classico"] .aranha-deco{color:var(--panel2)}
   .brand{font-size:15px}
   .statusbar{font-size:10px; gap:14px}
@@ -593,7 +594,7 @@ const ICONES = {
    configurações), quadradinho por quadradinho. X = corpo, E = olho.
    No mapa ela marca você; aliado usa o desenho igual, cor diferente:
    a forma diz "é gente", a cor diz "quem". Os olhos ficam na cor da
-   plaquinha de fundo, como dois furos no corpo. */
+   mapa, como dois furos no corpo. */
 const ARANHA = [
   '.XX........XX.',
   'X..X.XXXX.X..X',
@@ -606,8 +607,8 @@ const ARANHA = [
   '..X........X..',
   '..X........X..'
 ];
-function poeAranha(sx, sy, cor, plaquinha){
-  bx.fillStyle = plaquinha; bx.fillRect(sx-8, sy-6, 16, 12);
+function poeAranha(sx, sy, cor){
+  // sem plaquinha de fundo: só o desenho, direto sobre o mapa
   bx.fillStyle = cor;
   for(let r=0;r<10;r++) for(let c=0;c<14;c++)
     if(ARANHA[r][c] === 'X') bx.fillRect(sx-7+c, sy-5+r, 1, 1);
@@ -1296,7 +1297,7 @@ function draw(){
     const borda = sx<9||sx>BW-10||sy<8||sy>BH-9;
     sx = Math.max(9, Math.min(BW-10, sx))|0; sy = Math.max(8, Math.min(BH-9, sy))|0;
     const cor = corDe(m.name);
-    poeAranha(sx, sy, cor, C.land);
+    poeAranha(sx, sy, cor);
     if(borda){                                  // fora da tela: barras marcando a borda
       bx.fillStyle = cor;
       bx.fillRect(sx-8, sy-8, 16, 1); bx.fillRect(sx-8, sy+7, 16, 1);
@@ -1319,7 +1320,7 @@ function draw(){
   {
     const fora = ex<9||ex>BW-10||ey<8||ey>BH-9;
     const sx = Math.max(9, Math.min(BW-10, ex))|0, sy = Math.max(8, Math.min(BH-9, ey))|0;
-    poeAranha(sx, sy, C.me, C.void);
+    poeAranha(sx, sy, C.me);
     if(fora){ bx.fillStyle = C.me; bx.fillRect(sx-8, sy-8, 16, 1); bx.fillRect(sx-8, sy+7, 16, 1); }
   }
 
