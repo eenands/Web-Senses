@@ -4,9 +4,9 @@
    guardada. Cuida dos arquivos do próprio site e das fontes do Google (pra o
    visual pixelado continuar igual sem internet). Firebase, mapas e rotas
    passam direto — o mapa é guardado pelo próprio app, no IndexedDB. */
-const CACHE = 'websense-v2';
+const CACHE = 'websense-v3';
 const FONTES = 'websense-fontes-v1';
-const ARQUIVOS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
+const ARQUIVOS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './favicon.svg', './favicon-32.png'];
 const HOSTS_FONTES = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 
 self.addEventListener('install', e => {
