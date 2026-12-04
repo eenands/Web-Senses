@@ -24,10 +24,13 @@
   --m-park:#0F3A33; --m-me:#E8362B; --m-medark:#8E1810; --m-friend:#45E0D6;
   --m-noise:#1A2148; --m-noise2:#0B1027;
   --m-predio:#1C2652; --m-trilho:#6A5FA8; --m-land:#0C1128; --m-rua1:#4E68C4; --m-rua2:#33477F; --m-rua3:#243059; --m-agua:#123A5E;
+  /* cor das aranhas da tela (logo, botão de configurações, decoração) */
+  --aranha:#943535; --aranha-olho:#141414;
   --display:'Press Start 2P','Courier New',monospace;
   --body:'Space Mono',ui-monospace,'Courier New',monospace;
 }
 html[data-theme="classico"]{
+  --aranha:#141414; --aranha-olho:#E81C1C;
   --ink:#E8EAF0; --glow:#FFFFFF;
   --panel:#FFFFFF; --panel2:#DDE1EC; --line:#A9B0C6;
   --red:#C8102E; --cyan:#1B49A8; --amber:#9A5B00;
@@ -41,6 +44,7 @@ html[data-theme="classico"]{
   --m-predio:#C2C9DA; --m-trilho:#98A2B8; --m-land:#D3D9E7; --m-rua1:#FFFFFF; --m-rua2:#F4F6FB; --m-rua3:#E8ECF5; --m-agua:#A8C8E8;
 }
 html[data-theme="noturno"]{
+  --aranha:#F3F3F7; --aranha-olho:#08080B;
   --ink:#08080B; --glow:#1A070E;
   --panel:#141419; --panel2:#0E0E12; --line:#2C2C35;
   --red:#FF2D2D; --cyan:#2FE0FF; --amber:#FFD23F;
@@ -235,7 +239,7 @@ input[type=text]{font-size:12px;letter-spacing:.5px}
 .aranha-svg svg{display:block;width:100%;height:100%}
 .logo-pc,.btn-config,.aranha-deco,.config-topo{display:none}
 .btn-config{background:none;border:1px solid transparent;cursor:pointer;padding:5px;
-  width:50px;height:40px;flex:none;color:var(--bone);--olho:var(--ink)}
+  width:50px;height:40px;flex:none;color:var(--aranha);--olho:var(--aranha-olho)}
 .btn-config:hover{border-color:var(--line)}
 .btn-config[aria-pressed="true"]{border-color:var(--red);background:var(--panel)}
 .btn-config:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
@@ -261,16 +265,15 @@ input[type=text]{font-size:12px;letter-spacing:.5px}
   .teia{position:absolute; left:0; top:0; width:52px; height:52px; color:var(--bone); opacity:.75;
     pointer-events:none}
   .teia svg{display:block; width:100%; height:100%}
-  .logo-aranha{display:block; width:44px; height:32px; color:var(--bone); --olho:var(--ink)}
+  .logo-aranha{display:block; width:44px; height:32px; color:var(--aranha); --olho:var(--aranha-olho)}
   .btn-config{display:block}
   nav button[data-tab="rede"]{display:none}
   .config-topo{display:block; margin-bottom:10px}
   /* aranha grande e discreta no espaço livre ao lado do mapa */
   /* ocupa todo o espaço livre da coluna e fica no meio dele */
   .aranha-deco{display:flex; align-items:center; justify-content:center; flex:1 1 0; min-height:0;
-    color:var(--panel); --olho:var(--red); padding:10px 20px}
+    color:var(--aranha); --olho:var(--aranha-olho); padding:10px 20px}
   .aranha-deco svg{width:100%; max-width:280px; height:auto; max-height:100%}
-  html[data-theme="classico"] .aranha-deco{color:var(--panel2)}
   .brand{font-size:15px}
   .statusbar{font-size:10px; gap:14px}
   nav{justify-content:center}
