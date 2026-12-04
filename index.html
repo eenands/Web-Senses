@@ -112,7 +112,11 @@ main{flex:1; min-height:0; display:flex; flex-direction:column}
 /* ---------- mapa ---------- */
 .screen{position:relative; border:2px solid var(--line); background:var(--m-void);
   overflow:hidden; flex:1; min-height:200px}
-.screen canvas{width:100%;height:100%;display:block;image-rendering:pixelated}
+.screen canvas{width:100%;height:100%;display:block;image-rendering:pixelated;
+  touch-action:none; cursor:grab}
+.screen canvas.arrastando{cursor:grabbing}
+.zoombar button[hidden]{display:none}
+#zCentro{font-size:10px;color:var(--cyan);border-color:var(--cyan)}
 .screen::after{
   content:"";position:absolute;inset:0;pointer-events:none;
   background:repeating-linear-gradient(to bottom,var(--scan) 0 1px,transparent 1px 3px);
@@ -295,6 +299,7 @@ input[type=text]{font-size:12px;letter-spacing:.5px}
           <button id="zOut" aria-label="Afastar">−</button>
           <button id="zAuto" aria-pressed="false" aria-label="Zoom automático" title="Zoom automático desligado">A</button>
           <button id="zRot" aria-label="Girar mapa" title="Girar mapa">N</button>
+          <button id="zCentro" aria-label="Voltar pra minha posição" title="Voltar pra minha posição" hidden>EU</button>
         </div>
       </div>
 
@@ -672,6 +677,10 @@ function toXY(lat,lon){
   const p=Math.PI/180;
   return { x:(lon-S.ref.lon)*p*R*Math.cos(S.ref.lat*p), y:(lat-S.ref.lat)*p*R };
 }
+function deXY(x, y){
+  const p=Math.PI/180;
+  return { lat: S.ref.lat + y/(p*R), lon: S.ref.lon + x/(p*R*Math.cos(S.ref.lat*p)) };
+}
 const fmtD = m => m<1000 ? Math.round(m)+' m' : (m/1000).toFixed(m<10000?1:0)+' km';
 
 /* ============ mapa pixelado ============ */
@@ -755,7 +764,7 @@ function classeDaVia(h){
 function desenhaMundo(){
   if(!S.ref || S.dlat === null || !ruas.length){ mundoOk = false; return; }
   const mpp = MPP(), meio = WSZ/2;
-  mundoO = toXY(S.dlat, S.dlon);
+  mundoO = vista ? { x:vista.x, y:vista.y } : toXY(S.dlat, S.dlon);   // centro da tela
   const px = (lat,lon)=>{ const p = toXY(lat,lon);
     return [meio + (p.x-mundoO.x)/mpp, meio - (p.y-mundoO.y)/mpp]; };
 
@@ -838,8 +847,9 @@ function converteMapa(j){
   return { ruas:nr, areas:na, trilhos:nt, predios:[] };
 }
 async function buscaMapa(){
-  if(S.lat === null || mapaBusy) return;
-  const cel = celula(S.lat, S.lon);
+  if(S.lat === null || mapaBusy || toques.size) return;
+  const alvo = posMapa();
+  const cel = celula(alvo.lat, alvo.lon);
   if(mapaC === cel) return;
 
   // 1. já temos essa área completa? entra na hora, sem rede
@@ -857,9 +867,9 @@ async function buscaMapa(){
     // o mapa da tela é de longe (mudou de bairro/cidade)? tira, não engana
     if(ruas.length && mapaDe){
       const c = centroCel(mapaDe);
-      if(dist(S.lat, S.lon, c.lat, c.lon) > 2500) usaMapa({});
+      if(dist(alvo.lat, alvo.lon, c.lat, c.lon) > 2500) usaMapa({});
     }
-    const perto = guardado || (ruas.length ? null : await mapaMaisPerto(S.lat, S.lon));
+    const perto = guardado || (ruas.length ? null : await mapaMaisPerto(alvo.lat, alvo.lon));
     if(perto) usaMapa(perto);
   }
 
@@ -872,7 +882,7 @@ async function buscaMapa(){
 
   if(Date.now() - mapaAt < mapaEspera) return;
   mapaBusy = true; mapaAt = Date.now();
-  const la = S.lat, lo = S.lon;
+  const la = alvo.lat, lo = alvo.lon;
 
   // 4a. tela vazia: um pedaço pequeno primeiro, que o servidor responde rápido
   if(!ruas.length){
@@ -938,7 +948,7 @@ async function buscaMapa(){
 setInterval(buscaMapa, 5000);
 // a internet voltou: completa o mapa na hora, sem esperar
 addEventListener('online', ()=>{ mapaAt = 0; mapaEspera = 8000; buscaMapa(); });
-addEventListener('offline', ()=>{ if(mapaC !== celula(S.lat ?? 0, S.lon ?? 0)) buscaMapa(); });
+addEventListener('offline', ()=>{ buscaMapa(); });
 
 /* ---------- em que rua estou ---------- */
 function distPontoSeg(p, a, b){
@@ -1042,13 +1052,21 @@ function draw(){
 
   const mpp = MPP(), cx = BW/2, cy = BH/2;
   const me = toXY(S.dlat, S.dlon);
+  // centro da tela: você, ou o ponto pra onde você arrastou o mapa
+  if(vista && vistaRef !== S.ref){ vista = null; voltando = false; marcaVista(); }
+  if(vista && voltando){
+    vista.x += (me.x - vista.x) * .2; vista.y += (me.y - vista.y) * .2;
+    if(Math.hypot(me.x - vista.x, me.y - vista.y) < mpp){ vista = null; voltando = false; marcaVista(); buscaMapa(); }
+  }
+  const vc = vista || me;
   const h = rotOn ? S.hdg * Math.PI/180 : 0;
   const cs = Math.cos(-h), sn = Math.sin(-h);
   const tela = (lat, lon)=>{
     const p = toXY(lat, lon);
-    const dx = (p.x-me.x)/mpp, dy = -(p.y-me.y)/mpp;
+    const dx = (p.x-vc.x)/mpp, dy = -(p.y-vc.y)/mpp;
     return [cx + dx*cs - dy*sn, cy + dx*sn + dy*cs];
   };
+  const [ex, ey] = tela(S.dlat, S.dlon);   // onde você está na tela
 
   bx.setTransform(1,0,0,1,0,0);
   bx.imageSmoothingEnabled = false;
@@ -1056,21 +1074,21 @@ function draw(){
 
   if(ruas.length){
     // redesenha a tela do mundo se o zoom mudou ou se andei muito pro lado
-    const longe = mundoO ? Math.hypot(me.x-mundoO.x, me.y-mundoO.y)/mpp > WSZ*0.28 : true;
+    const longe = mundoO ? Math.hypot(vc.x-mundoO.x, vc.y-mundoO.y)/mpp > WSZ*0.28 : true;
     if(!mundoOk || mundoMpp !== mpp || (longe && Date.now()-mundoT > 250)) desenhaMundo();
     if(mundoOk){
-      const mw = WSZ/2 + (me.x-mundoO.x)/mpp, mh = WSZ/2 - (me.y-mundoO.y)/mpp;
+      const mw = WSZ/2 + (vc.x-mundoO.x)/mpp, mh = WSZ/2 - (vc.y-mundoO.y)/mpp;
       bx.save(); bx.translate(cx,cy); bx.rotate(-h); bx.drawImage(mundo, -mw, -mh); bx.restore();
     }
   } else {
     // sem dados de rua ainda: quadras inventadas, como antes
     const BLK = 44, halfW = BW/2*mpp*1.5, halfH = BH/2*mpp*1.5;
     bx.fillStyle = C.road; bx.fillRect(0,0,BW,BH);
-    for(let i=Math.floor((me.x-halfW)/BLK); i<=Math.ceil((me.x+halfW)/BLK); i++){
-      for(let j=Math.floor((me.y-halfH)/BLK); j<=Math.ceil((me.y+halfH)/BLK); j++){
+    for(let i=Math.floor((vc.x-halfW)/BLK); i<=Math.ceil((vc.x+halfW)/BLK); i++){
+      for(let j=Math.floor((vc.y-halfH)/BLK); j<=Math.ceil((vc.y+halfH)/BLK); j++){
         const q = hash(i,j);
         const p0 = { x:i*BLK, y:(j+1)*BLK };
-        const dx = (p0.x-me.x)/mpp, dy = -(p0.y-me.y)/mpp;
+        const dx = (p0.x-vc.x)/mpp, dy = -(p0.y-vc.y)/mpp;
         const sx = cx + dx*cs - dy*sn, sy = cy + dx*sn + dy*cs;
         const w = Math.max(1, Math.round((BLK*0.78)/mpp));
         bx.fillStyle = q < .12 ? C.park : (q < .55 ? C.block : C.block2);
@@ -1102,7 +1120,7 @@ function draw(){
     const raio = S.acc / mpp;
     if(raio > 4 && raio < BW){
       bx.strokeStyle = C.me; bx.globalAlpha = .28; bx.lineWidth = 1;
-      bx.beginPath(); bx.arc(cx, cy, raio, 0, Math.PI*2); bx.stroke();
+      bx.beginPath(); bx.arc(ex, ey, raio, 0, Math.PI*2); bx.stroke();
       bx.globalAlpha = .07; bx.fill();
       bx.globalAlpha = 1;
     }
@@ -1123,7 +1141,7 @@ function draw(){
   const ang = (S.t*0.02)%(Math.PI*2);
   bx.fillStyle = C.sweep;
   for(let r=4;r<86;r+=1){
-    const sx=(cx+Math.cos(ang)*r)|0, sy=(cy+Math.sin(ang)*r)|0;
+    const sx=(ex+Math.cos(ang)*r)|0, sy=(ey+Math.sin(ang)*r)|0;
     if(sx>=0&&sx<BW&&sy>=0&&sy<BH){ bx.globalAlpha=.35-r/260; bx.fillRect(sx,sy,1,1); }
   }
   bx.globalAlpha=1;
@@ -1195,8 +1213,13 @@ function draw(){
     bx.fillStyle = C.me; bx.fillRect(bxp-1, byp-1, 2, 2);
   }
 
-  // você
-  poeAranha(cx|0, cy|0, C.me, C.meDark);
+  // você (se arrastou o mapa pra longe, fica na borda apontando o caminho)
+  {
+    const fora = ex<7||ex>BW-8||ey<9||ey>BH-10;
+    const sx = Math.max(7, Math.min(BW-8, ex))|0, sy = Math.max(9, Math.min(BH-10, ey))|0;
+    poeAranha(sx, sy, C.me, C.meDark);
+    if(fora){ bx.fillStyle = C.me; bx.fillRect(sx-6, sy-6, 13, 1); bx.fillRect(sx-6, sy+6, 13, 1); }
+  }
 
   blit();
   requestAnimationFrame(draw);
@@ -1244,6 +1267,67 @@ $('#zAuto').onclick = ()=>{
 
 $('#zIn').onclick  = ()=>{ zoomManual(Math.min(8, S.zoom*2)); };
 $('#zOut').onclick = ()=>{ zoomManual(Math.max(.125, S.zoom/2)); };
+
+/* ---------- mover o mapa com o dedo ou o mouse ----------
+   vista = ponto do mundo no centro da tela quando você arrasta (null = o mapa
+   segue você). Um dedo arrasta; dois dedos (pinça) e a rodinha dão zoom, nos
+   mesmos degraus dos botões + e −. O botão EU volta pra sua posição. */
+let vista = null, vistaRef = null, voltando = false;
+const toques = new Map();
+let pinca0 = 0, rodaT = 0;
+function marcaVista(){ $('#zCentro').hidden = !vista; }
+function posMapa(){            // de onde o mapa deve carregar as ruas
+  if(vista && S.ref){ const p = deXY(vista.x, vista.y); return { lat:p.lat, lon:p.lon }; }
+  return { lat:S.lat, lon:S.lon };
+}
+function arrasta(ddx, ddy){
+  if(S.lat === null || S.dlat === null || !S.ref) return;
+  const r = cv.getBoundingClientRect(); if(r.width < 10) return;
+  const k = BW / r.width, mpp = MPP();
+  const sx = ddx*k, sy = ddy*k;
+  const h = rotOn ? S.hdg * Math.PI/180 : 0, cs = Math.cos(-h), sn = Math.sin(-h);
+  const dx = sx*cs + sy*sn, dy = -sx*sn + sy*cs;     // desfaz o giro do mapa
+  const me = toXY(S.dlat, S.dlon);
+  if(!vista){ vista = { x:me.x, y:me.y }; vistaRef = S.ref; }
+  voltando = false;
+  vista.x -= dx*mpp; vista.y += dy*mpp;
+  // até 20 km de você; mais que isso o mapa não faz sentido
+  const d = Math.hypot(vista.x-me.x, vista.y-me.y), MAX = 20000;
+  if(d > MAX){ vista.x = me.x + (vista.x-me.x)*MAX/d; vista.y = me.y + (vista.y-me.y)*MAX/d; }
+  marcaVista();
+}
+const distToques = () => { const [a, b] = [...toques.values()]; return Math.hypot(a.x-b.x, a.y-b.y); };
+cv.addEventListener('pointerdown', e => {
+  try{ cv.setPointerCapture(e.pointerId); }catch(er){}
+  toques.set(e.pointerId, { x:e.clientX, y:e.clientY });
+  if(toques.size === 2) pinca0 = distToques();
+  cv.classList.add('arrastando');
+});
+cv.addEventListener('pointermove', e => {
+  const t = toques.get(e.pointerId); if(!t) return;
+  if(toques.size === 1) arrasta(e.clientX - t.x, e.clientY - t.y);
+  t.x = e.clientX; t.y = e.clientY;
+  if(toques.size === 2 && pinca0){
+    const d = distToques();
+    if(d / pinca0 > 1.8){ zoomManual(Math.min(8, S.zoom*2)); pinca0 = d; }
+    else if(d / pinca0 < .55){ zoomManual(Math.max(.125, S.zoom/2)); pinca0 = d; }
+  }
+});
+const soltaToque = e => {
+  toques.delete(e.pointerId);
+  if(toques.size < 2) pinca0 = 0;
+  if(!toques.size){ cv.classList.remove('arrastando'); setTimeout(buscaMapa, 600); }
+};
+cv.addEventListener('pointerup', soltaToque);
+cv.addEventListener('pointercancel', soltaToque);
+cv.addEventListener('wheel', e => {
+  e.preventDefault();
+  if(Date.now() - rodaT < 300) return;
+  rodaT = Date.now();
+  if(e.deltaY < 0) zoomManual(Math.min(8, S.zoom*2)); else zoomManual(Math.max(.125, S.zoom/2));
+}, { passive:false });
+cv.addEventListener('dblclick', () => zoomManual(Math.min(8, S.zoom*2)));
+$('#zCentro').onclick = () => { if(vista){ voltando = true; chirp(); } };
 /* Parado, a direção vinda do deslocamento congela. O sensor de orientação
    resolve — mas no iPhone ele exige permissão pedida dentro de um toque. */
 let bussolaOn = false;
