@@ -1,10 +1,13 @@
 /* Service worker do Web Sense.
    Rede primeiro: com internet, sempre pega a versão nova do site (assim uma
    atualização publicada chega na hora). Sem internet, abre a última versão
-   guardada. Só cuida dos arquivos do próprio site — Firebase, mapas e rotas
-   passam direto, sem cache. */
-const CACHE = 'websense-v1';
+   guardada. Cuida dos arquivos do próprio site e das fontes do Google (pra o
+   visual pixelado continuar igual sem internet). Firebase, mapas e rotas
+   passam direto — o mapa é guardado pelo próprio app, no IndexedDB. */
+const CACHE = 'websense-v2';
+const FONTES = 'websense-fontes-v1';
 const ARQUIVOS = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
+const HOSTS_FONTES = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARQUIVOS)).then(() => self.skipWaiting()));
@@ -13,14 +16,28 @@ self.addEventListener('install', e => {
 self.addEventListener('activate', e => {
   e.waitUntil(
     caches.keys()
-      .then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))
+      .then(ks => Promise.all(ks.filter(k => k !== CACHE && k !== FONTES).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
 
 self.addEventListener('fetch', e => {
   const req = e.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+
+  // fontes: usa a guardada (elas não mudam) e só baixa se ainda não tiver
+  if (HOSTS_FONTES.includes(url.hostname)) {
+    e.respondWith(
+      caches.open(FONTES).then(c => c.match(req).then(r => r || fetch(req).then(res => {
+        if (res.ok || res.type === 'opaque') c.put(req, res.clone());
+        return res;
+      })))
+    );
+    return;
+  }
+
+  if (url.origin !== self.location.origin) return;
   e.respondWith(
     fetch(req)
       .then(res => {

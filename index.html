@@ -810,31 +810,92 @@ function desenhaMundo(){
   mundoMpp = mpp; mundoOk = true; mundoT = Date.now();
 }
 
-/* ---------- busca das ruas no OpenStreetMap ---------- */
+/* ---------- busca das ruas no OpenStreetMap ----------
+   Ordem: 1) a área já guardada no aparelho entra na hora, sem rede;
+   2) se não tiver, mostra a área guardada mais perto enquanto baixa;
+   3) sem internet, fica com o que tem guardado e tenta de novo quando a
+   conexão voltar; 4) com a tela vazia, baixa primeiro um pedaço pequeno
+   (chega rápido) e depois completa com a área grande. */
+let mapaProv = null;       // célula em que já tentamos o mapa provisório
+let mapaEspera = 8000;     // intervalo mínimo entre downloads; cresce após falha
+let mapaDe = null;         // célula de onde veio o mapa que está na tela
+function usaMapa(d){
+  mapaDe = d.cel || null;
+  ruas = d.ruas || []; areas = d.areas || [];
+  trilhos = d.trilhos || []; predios = d.predios || [];
+  mundoOk = false;
+}
+function converteMapa(j){
+  const nr = [], na = [], nt = [];
+  (j.elements||[]).forEach(el=>{
+    if(!el.geometry || el.geometry.length < 2) return;
+    const t = el.tags || {}, g = arredonda(el.geometry);
+    if(t.highway) nr.push({ cls: classeDaVia(t.highway), nome: t.name || '', g });
+    else if(t.railway) nt.push(g);
+    else if(t.natural === 'water' || t.waterway) na.push({ tipo:'agua', g });
+    else if(t.leisure || t.landuse) na.push({ tipo:'verde', g });
+  });
+  return { ruas:nr, areas:na, trilhos:nt, predios:[] };
+}
 async function buscaMapa(){
   if(S.lat === null || mapaBusy) return;
   const cel = celula(S.lat, S.lon);
   if(mapaC === cel) return;
 
-  // 1. já temos essa área? entra na hora, sem rede
-  const guardado = cacheMapa[cel] || await sGet('mapa:' + cel);
-  if(guardado){
-    cacheMapa[cel] = guardado;
-    ruas = guardado.ruas || []; areas = guardado.areas || [];
-    trilhos = guardado.trilhos || []; predios = guardado.predios || [];
-    mapaC = cel; mundoOk = false;
+  // 1. já temos essa área completa? entra na hora, sem rede
+  const guardado = await leMapa(cel);
+  if(guardado && !guardado.parcial){
+    usaMapa(guardado); mapaC = cel; mapaProv = null;
     $('#ruasTag').textContent = '';
+    tocaMapa(cel);
     return;
   }
 
-  if(Date.now() - mapaAt < 8000) return;
-  mapaBusy = true; mapaAt = Date.now();
-  /* Três anéis. Quanto mais longe, só o que ainda faria sentido enxergar
-     naquele zoom: 4 km de avenidas, 2 km de ruas médias, 1 km de tudo.
-     É o que faz a área quadruplicar sem o download quadruplicar junto. */
-  const R1 = 4000, R2 = 2000, R3 = 1000, RB = 350, la = S.lat, lo = S.lon;
-  $('#ruasTag').textContent = 'CARREGANDO RUAS…';
+  // 2. enquanto não chega, mostra o que houver guardado por perto
+  if(mapaProv !== cel){
+    mapaProv = cel;
+    // o mapa da tela é de longe (mudou de bairro/cidade)? tira, não engana
+    if(ruas.length && mapaDe){
+      const c = centroCel(mapaDe);
+      if(dist(S.lat, S.lon, c.lat, c.lon) > 2500) usaMapa({});
+    }
+    const perto = guardado || (ruas.length ? null : await mapaMaisPerto(S.lat, S.lon));
+    if(perto) usaMapa(perto);
+  }
 
+  // 3. sem internet: fica com o mapa guardado e espera a conexão voltar
+  if(navigator.onLine === false){
+    $('#ruasTag').textContent = ruas.length ? 'SEM INTERNET · MAPA GUARDADO'
+                                            : 'SEM INTERNET · ÁREA AINDA NÃO GUARDADA';
+    return;
+  }
+
+  if(Date.now() - mapaAt < mapaEspera) return;
+  mapaBusy = true; mapaAt = Date.now();
+  const la = S.lat, lo = S.lon;
+
+  // 4a. tela vazia: um pedaço pequeno primeiro, que o servidor responde rápido
+  if(!ruas.length){
+    $('#ruasTag').textContent = 'CARREGANDO RUAS…';
+    try{
+      const qRapida = `[out:json][timeout:15];(` +
+        `way["highway"~"^(motorway|trunk|primary|secondary|tertiary)$"](around:1500,${la},${lo});` +
+        `way["highway"~"^(residential|unclassified|living_street|service|pedestrian|footway)$"](around:600,${la},${lo});` +
+        `);out geom 900;`;
+      const d1 = converteMapa(await overpass(qRapida, 15000));
+      d1.cel = cel;
+      if(d1.ruas.length){
+        usaMapa(d1); chirp();
+        guardaCache(cel, { ...d1, parcial:true });
+      }
+    }catch(e){ console.log('mapa rápido:', e.message); }
+  }
+
+  /* 4b. a área completa. Três anéis: quanto mais longe, só o que ainda faria
+     sentido enxergar naquele zoom — 4 km de avenidas, 2 km de ruas médias,
+     1 km de tudo. É o que faz a área quadruplicar sem o download junto. */
+  const R1 = 4000, R2 = 2000, R3 = 1000, RB = 350;
+  $('#ruasTag').textContent = ruas.length ? 'COMPLETANDO O MAPA…' : 'CARREGANDO RUAS…';
   const qRuas = `[out:json][timeout:50];(` +
     `way["highway"~"^(motorway|trunk|primary)$"](around:${R1},${la},${lo});` +
     `way["highway"~"^(secondary|tertiary)$"](around:${R2},${la},${lo});` +
@@ -847,30 +908,24 @@ async function buscaMapa(){
     `);out geom 3200;`;
 
   try{
-    const j = await overpass(qRuas, 40000);
-    const nr = [], na = [], nt = [];
-    (j.elements||[]).forEach(el=>{
-      if(!el.geometry || el.geometry.length < 2) return;
-      const t = el.tags || {}, g = arredonda(el.geometry);
-      if(t.highway) nr.push({ cls: classeDaVia(t.highway), nome: t.name || '', g });
-      else if(t.railway) nt.push(g);
-      else if(t.natural === 'water' || t.waterway) na.push({ tipo:'agua', g });
-      else if(t.leisure || t.landuse) na.push({ tipo:'verde', g });
-    });
-    ruas = nr; areas = na; trilhos = nt; predios = [];
-    mapaC = cel; mundoOk = false;
-    $('#ruasTag').textContent = nr.length ? '' : 'NENHUMA RUA AQUI';
-    if(nr.length) chirp();
-    guardaCache(cel, {ruas:nr, areas:na, trilhos:nt, predios:[]});
+    const d = converteMapa(await overpass(qRuas, 40000));
+    d.cel = cel;
+    usaMapa(d);
+    mapaC = cel; mapaProv = null; mapaEspera = 8000;
+    $('#ruasTag').textContent = d.ruas.length ? '' : 'NENHUMA RUA AQUI';
+    if(d.ruas.length) chirp();
+    guardaCache(cel, d);
   }catch(e){
-    $('#ruasTag').textContent = 'RUAS: ' + String(e.message).slice(0,34) + ' — TOQUE AQUI';
-    mapaAt = 0;
+    // tenta de novo sozinho, cada vez esperando um pouco mais (até 1 min)
+    mapaEspera = Math.min(60000, mapaEspera * 2);
+    $('#ruasTag').textContent = (ruas.length ? 'MAPA INCOMPLETO' : 'RUAS: ' + String(e.message).slice(0,30)) +
+                                ' — TOQUE PRA TENTAR';
     mapaBusy = false;
     return;
   }
   mapaBusy = false;
 
-  // 3. prédios depois, em segundo plano: é a parte pesada e não trava o resto
+  // 5. prédios depois, em segundo plano: é a parte pesada e não trava o resto
   try{
     const jp = await overpass(`[out:json][timeout:25];way["building"](around:${RB},${la},${lo});out geom 1200;`);
     const np = (jp.elements||[]).filter(el => el.geometry && el.geometry.length > 2)
@@ -879,6 +934,11 @@ async function buscaMapa(){
     const d = cacheMapa[cel]; if(d){ d.predios = np; guardaCache(cel, d); }
   }catch(e){ console.log('prédios:', e.message); }
 }
+// por garantia: no modo demo/manual não há GPS chamando, então confere sozinho
+setInterval(buscaMapa, 5000);
+// a internet voltou: completa o mapa na hora, sem esperar
+addEventListener('online', ()=>{ mapaAt = 0; mapaEspera = 8000; buscaMapa(); });
+addEventListener('offline', ()=>{ if(mapaC !== celula(S.lat ?? 0, S.lon ?? 0)) buscaMapa(); });
 
 /* ---------- em que rua estou ---------- */
 function distPontoSeg(p, a, b){
@@ -903,7 +963,7 @@ function achaRua(){
   });
   return nome;
 }
-$('#ruasTag').onclick = ()=>{ if(!mapaBusy){ mapaC = null; mapaAt = 0; buscaMapa(); } };
+$('#ruasTag').onclick = ()=>{ if(!mapaBusy){ mapaC = null; mapaProv = null; mapaAt = 0; mapaEspera = 8000; buscaMapa(); } };
 $('#ruasTag').style.cursor = 'pointer';
 
 setInterval(()=>{
@@ -1337,6 +1397,7 @@ $('#btnManGo').onclick = ()=>{
   atualizaBotoes(); $('#dGps').className='dot live'; $('#sGps').textContent='Manual';
   $('#gpsNote').innerHTML = '<b>Posição fixa.</b> Definida por você — útil pra conferir distância até quem está na rede.';
   chirp();
+  buscaMapa();
 };
 
 /* ============ acesso ao OpenStreetMap ============ */
@@ -1392,18 +1453,114 @@ function overpass(q, ms = 18000){
 /* ---------- memória do mapa ----------
    Guardamos por célula de ~700 m. As ruas pequenas vêm num raio de 1 km de onde
    foram baixadas, então dentro da célula você nunca sai da área com dados.
-   Só as últimas MAPAS_GUARDADOS células ficam no aparelho: o localStorage tem
-   ~5 MB no total e o mapa não pode tomar o espaço dos alarmes e lugares. */
+   O mapa fica no IndexedDB, um banco do navegador com bem mais espaço que o
+   localStorage: cabem as últimas MAPAS_NO_APARELHO áreas por onde você passou,
+   e é isso que faz o mapa abrir sem internet. Se o navegador não tiver
+   IndexedDB, volta ao jeito antigo (2 áreas no localStorage). */
 const cacheMapa = {};
-const MAPAS_GUARDADOS = 2;
+const MAPAS_NO_APARELHO = 40;
+const MAPAS_GUARDADOS = 2;   // só para o jeito antigo
 const celula = (lat, lon) => Math.round(lat*160) + '_' + Math.round(lon*160);
+const centroCel = c => { const [a, b] = c.split('_').map(Number); return { lat: a/160, lon: b/160 }; };
 const arredonda = g => g.map(n => ({ lat: +n.lat.toFixed(5), lon: +n.lon.toFixed(5) }));
 
+const MapaDB = (() => {
+  let dbP = null;
+  function abre(){
+    if(!dbP) dbP = new Promise((res, rej) => {
+      if(!window.indexedDB) return rej(new Error('sem IndexedDB'));
+      const r = indexedDB.open('websense-mapa', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('celulas');
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error || new Error('IndexedDB falhou'));
+      r.onblocked = () => rej(new Error('IndexedDB bloqueado'));
+    });
+    return dbP;
+  }
+  function op(modo, fn){
+    return abre().then(db => new Promise((res, rej) => {
+      const t = db.transaction('celulas', modo), req = fn(t.objectStore('celulas'));
+      t.oncomplete = () => res(req.result);
+      t.onerror = t.onabort = () => rej(t.error || new Error('IndexedDB falhou'));
+    }));
+  }
+  return {
+    ok:  () => abre().then(() => true, () => false),
+    get: k => op('readonly',  st => st.get(k)),
+    put: (k, v) => op('readwrite', st => st.put(v, k)),
+    del: k => op('readwrite', st => st.delete(k))
+  };
+})();
+// pede ao navegador pra não apagar o mapa guardado quando faltar espaço
+try{ navigator.storage && navigator.storage.persist && navigator.storage.persist(); }catch(e){}
+
+// traz pro IndexedDB as áreas que versões antigas guardaram no localStorage
+const migraMapaP = (async () => {
+  if(!LS || !(await MapaDB.ok())) return;
+  try{
+    const velhas = (await sGet('mapaCels')) || [];
+    let idx = (await MapaDB.get('indice')) || [];
+    for(const c of velhas){
+      const d = await sGet('mapa:' + c);
+      if(d){ await MapaDB.put(c, d); idx = idx.filter(x => x !== c); idx.push(c); }
+    }
+    if(velhas.length) await MapaDB.put('indice', idx);
+    limpaMapasGuardados(); await sDel('mapaCels');
+  }catch(e){ console.log('migração do mapa:', e.message); }
+})();
+
+async function leMapa(cel){
+  if(cacheMapa[cel]) return cacheMapa[cel];
+  await migraMapaP;
+  let d = null;
+  if(await MapaDB.ok()){ try{ d = await MapaDB.get(cel); }catch(e){} }
+  else d = await sGet('mapa:' + cel);
+  if(d){ d.cel = cel; cacheMapa[cel] = d; }
+  return d || null;
+}
+// a área guardada mais perto (até maxM metros), pra não deixar a tela vazia
+async function mapaMaisPerto(lat, lon, maxM = 3000){
+  await migraMapaP;
+  let lista = [];
+  if(await MapaDB.ok()){ try{ lista = (await MapaDB.get('indice')) || []; }catch(e){} }
+  else lista = (await sGet('mapaCels')) || [];
+  let melhor = null, dm = maxM;
+  lista.forEach(c => { const p = centroCel(c), d = dist(lat, lon, p.lat, p.lon); if(d < dm){ dm = d; melhor = c; } });
+  return melhor ? leMapa(melhor) : null;
+}
+// marca a área como usada agora (as menos usadas saem primeiro)
+async function tocaMapa(cel){
+  try{
+    await sSet('mapaUlt', cel);
+    if(!(await MapaDB.ok())) return;
+    const idx = ((await MapaDB.get('indice')) || []).filter(c => c !== cel);
+    idx.push(cel); await MapaDB.put('indice', idx);
+  }catch(e){}
+}
+
 async function guardaCache(cel, d){
-  cacheMapa[cel] = d;
-  // na memória, também só algumas células
+  d.cel = cel; cacheMapa[cel] = d;
+  // na memória, só algumas células
   const naMemoria = Object.keys(cacheMapa);
   if(naMemoria.length > 6) delete cacheMapa[naMemoria[0]];
+  await migraMapaP;
+  if(await MapaDB.ok()){
+    try{
+      let idx = ((await MapaDB.get('indice')) || []).filter(c => c !== cel);
+      idx.push(cel);
+      while(idx.length > MAPAS_NO_APARELHO) await MapaDB.del(idx.shift());
+      try{ await MapaDB.put(cel, d); }
+      catch(e){
+        // sem espaço: apaga as 10 áreas mais antigas e tenta mais uma vez
+        for(const c of idx.splice(0, Math.min(10, idx.length - 1))) await MapaDB.del(c);
+        await MapaDB.put(cel, d);
+      }
+      await MapaDB.put('indice', idx);
+      await sSet('mapaUlt', cel);
+      return;
+    }catch(e){ console.log('mapa (IndexedDB):', e.message); }
+  }
+  // jeito antigo: localStorage, só as últimas MAPAS_GUARDADOS células
   try{
     let lista = ((await sGet('mapaCels')) || []).filter(c => c !== cel);
     lista.push(cel);
@@ -1820,11 +1977,11 @@ async function entrarNaRede(){
   alarms = (await sGet('alarms')) || []; renderAlarms();
   pinos = (await sGet('pinos')) || []; renderPinos();
   const za = await sGet('zoomAuto'); zoomAuto = za === true; marcaAuto();
-  const up = await sGet('ultPos'), uc = await sGet('mapaUlt');
-  if(up && uc && uc === celula(up.lat, up.lon)){
-    const d = await sGet('mapa:' + uc);
-    if(d){ cacheMapa[uc] = d; ruas = d.ruas||[]; areas = d.areas||[];
-           trilhos = d.trilhos||[]; predios = d.predios||[]; }
+  // o mapa da última posição já aparece antes do GPS e sem internet
+  const up = await sGet('ultPos');
+  if(up && !ruas.length){
+    const d = await mapaMaisPerto(up.lat, up.lon, 1500);
+    if(d && !ruas.length) usaMapa(d);
   }
   renderEncontro();
 
