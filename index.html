@@ -237,9 +237,21 @@ input[type=text]{font-size:12px;letter-spacing:.5px}
 /* ---------- aranha (desenho da usuária, em pixels) e configurações ----------
    No celular nada disso aparece; o PC usa nas regras de tela larga abaixo. */
 .aranha-svg svg{display:block;width:100%;height:100%}
-.logo-pc,.btn-config,.aranha-deco,.config-topo{display:none}
-.btn-config{background:none;border:1px solid transparent;cursor:pointer;padding:5px;
-  width:50px;height:40px;flex:none;color:var(--aranha);--olho:var(--aranha-olho)}
+/* topo (celular e PC): teia + aranha à esquerda, aranha de configurações à
+   direita. O tema e a rede ficam dentro de CONFIGURAÇÕES (a antiga aba REDE). */
+header{position:relative}
+header .brand, header .themes{display:none}
+.logo-pc{display:flex; align-items:center; flex:none; height:30px; padding-left:26px}
+.teia{position:absolute; left:0; top:0; width:42px; height:42px; color:var(--bone); opacity:.75;
+  pointer-events:none}
+.teia svg{display:block; width:100%; height:100%}
+.logo-aranha{display:block; width:36px; height:26px; color:var(--aranha); --olho:var(--aranha-olho)}
+nav button[data-tab="rede"]{display:none}
+.config-topo{margin-bottom:10px}
+/* a aranha gigante ao lado do mapa é só do PC */
+.aranha-deco{display:none}
+.btn-config{display:block;background:none;border:1px solid transparent;cursor:pointer;padding:5px;
+  width:46px;height:38px;flex:none;color:var(--aranha);--olho:var(--aranha-olho)}
 .btn-config:hover{border-color:var(--line)}
 .btn-config[aria-pressed="true"]{border-color:var(--red);background:var(--panel)}
 .btn-config:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
@@ -258,17 +270,11 @@ input[type=text]{font-size:12px;letter-spacing:.5px}
    nas outras abas o conteúdo fica centralizado e as listas viram grade. */
 @media (min-width:700px){
   #app{max-width:none; border-left:0; border-right:0}
-  header{padding:10px 20px; position:relative}
-  /* topo do PC: teia + aranha à esquerda, aranha de configurações à direita */
-  header .brand, header .themes{display:none}
-  .logo-pc{display:flex; align-items:center; gap:8px; flex:none; height:36px; padding-left:34px}
-  .teia{position:absolute; left:0; top:0; width:52px; height:52px; color:var(--bone); opacity:.75;
-    pointer-events:none}
-  .teia svg{display:block; width:100%; height:100%}
-  .logo-aranha{display:block; width:44px; height:32px; color:var(--aranha); --olho:var(--aranha-olho)}
-  .btn-config{display:block}
-  nav button[data-tab="rede"]{display:none}
-  .config-topo{display:block; margin-bottom:10px}
+  header{padding:10px 20px}
+  .logo-pc{height:36px; padding-left:34px}
+  .teia{width:52px; height:52px}
+  .logo-aranha{width:44px; height:32px}
+  .btn-config{width:50px; height:40px}
   /* aranha grande e discreta no espaço livre ao lado do mapa */
   /* ocupa todo o espaço livre da coluna e fica no meio dele */
   .aranha-deco{display:flex; align-items:center; justify-content:center; flex:1 1 0; min-height:0;
@@ -296,6 +302,9 @@ input[type=text]{font-size:12px;letter-spacing:.5px}
   body{font-size:15px}
 }
 
+@media (max-width:480px){
+  .temas-grandes button{flex-direction:column; gap:7px; font-size:9px; padding:12px 4px}
+}
 @media (max-width:360px){
   nav button{font-size:7px;padding:13px 1px}
   .brand{font-size:11px}
