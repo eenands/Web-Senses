@@ -220,6 +220,37 @@ input[type=text]{font-size:12px;letter-spacing:.5px}
   background:var(--ink);color:var(--bone);box-shadow:0 3px 0 rgba(0,0,0,.5);min-width:200px}
 #ring button.snz{background:transparent;color:#fff;border:2px solid #fff;box-shadow:none}
 
+/* lateral do mapa: no celular não muda nada (os itens seguem na coluna) */
+.mapaside{display:contents}
+
+/* ---------- tablet, notebook e celular deitado ----------
+   A tela larga deixa de ser uma tira de 520px no meio: o app ocupa tudo.
+   No mapa, o mapa fica à esquerda e os controles numa coluna à direita;
+   nas outras abas o conteúdo fica centralizado e as listas viram grade. */
+@media (min-width:700px){
+  #app{max-width:none; border-left:0; border-right:0}
+  header{padding:10px 20px}
+  .brand{font-size:15px}
+  .statusbar{font-size:10px; gap:14px}
+  nav{justify-content:center}
+  nav button{flex:0 1 200px; font-size:10px}
+  nav button:first-child{border-left:1px solid var(--line)}
+  nav button:last-child{border-right:1px solid var(--line)}
+  #p-mapa.on{flex-direction:row; padding:14px; gap:14px}
+  #p-mapa .screen{min-height:0}
+  .mapaside{display:flex; flex-direction:column; gap:10px; flex:0 0 330px;
+    overflow-y:auto; min-height:0}
+  .panel:not(#p-mapa){padding:20px max(20px, calc((100% - 860px) / 2))}
+  #poiList,#pinList,#alarmList,#memberList{display:grid;
+    grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); column-gap:8px}
+  #poiList>.empty,#pinList>.empty,#alarmList>.empty,#memberList>.empty{grid-column:1/-1}
+  #joinBox{max-width:520px; width:100%; margin:0 auto}
+}
+@media (min-width:1200px){
+  .mapaside{flex-basis:380px}
+  body{font-size:15px}
+}
+
 @media (max-width:360px){
   nav button{font-size:7px;padding:13px 1px}
   .brand{font-size:11px}
@@ -267,6 +298,7 @@ input[type=text]{font-size:12px;letter-spacing:.5px}
         </div>
       </div>
 
+      <div class="mapaside">
       <div id="rotaBar"></div>
 
       <div class="linha">
@@ -294,6 +326,7 @@ input[type=text]{font-size:12px;letter-spacing:.5px}
 
       <p class="note" id="gpsNote"></p>
       <span id="rLat" hidden></span><span id="rLon" hidden></span>
+      </div>
     </section>
 
     <!-- ================= LUGARES ================= -->
@@ -684,7 +717,10 @@ function fit(){
   if(r.width < 10 || r.height < 10) return;
   cv.width = Math.round(r.width*d); cv.height = Math.round(r.height*d);
   // o buffer segue a proporção real da tela; antes era fixo em 4:3 e esticava
-  const lado = 232, razao = r.height / r.width;
+  // tela grande mostra mais área em vez de esticar os pixels; o teto de 320
+  // mantém a diagonal visível dentro da tela do mundo (WSZ) sem mostrar borda
+  const lado = Math.max(232, Math.min(320, Math.round(Math.max(r.width, r.height) / 2.9)));
+  const razao = r.height / r.width;
   if(razao >= 1){ BH = lado; BW = Math.max(130, Math.round(lado / razao)); }
   else          { BW = lado; BH = Math.max(130, Math.round(lado * razao)); }
   buf.width = BW; buf.height = BH;
