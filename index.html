@@ -227,13 +227,46 @@ input[type=text]{font-size:12px;letter-spacing:.5px}
 /* lateral do mapa: no celular não muda nada (os itens seguem na coluna) */
 .mapaside{display:contents}
 
+/* ---------- aranha (desenho da usuária, em pixels) e configurações ----------
+   No celular nada disso aparece; o PC usa nas regras de tela larga abaixo. */
+.aranha-svg svg{display:block;width:100%;height:100%}
+.logo-pc,.btn-config,.aranha-deco,.config-topo{display:none}
+.btn-config{background:none;border:1px solid transparent;cursor:pointer;padding:5px;
+  width:50px;height:40px;flex:none;color:var(--bone);--olho:var(--ink)}
+.btn-config:hover{border-color:var(--line)}
+.btn-config[aria-pressed="true"]{border-color:var(--red);background:var(--panel)}
+.btn-config:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.config-tit{font-family:var(--display);font-size:14px;color:var(--bone);margin-bottom:6px}
+.temas-grandes{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:8px}
+.temas-grandes button{display:flex;align-items:center;justify-content:center;gap:10px;
+  background:var(--panel2);border:1px solid var(--line);color:var(--dim);cursor:pointer;
+  font-family:var(--display);font-size:10px;padding:14px 8px;min-height:52px}
+.temas-grandes button i{width:22px;height:22px;border:1px solid var(--line);flex:none}
+.temas-grandes button[aria-pressed="true"]{color:var(--bone);border-color:var(--cyan);background:var(--panel)}
+.temas-grandes button:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+
 /* ---------- tablet, notebook e celular deitado ----------
    A tela larga deixa de ser uma tira de 520px no meio: o app ocupa tudo.
    No mapa, o mapa fica à esquerda e os controles numa coluna à direita;
    nas outras abas o conteúdo fica centralizado e as listas viram grade. */
 @media (min-width:700px){
   #app{max-width:none; border-left:0; border-right:0}
-  header{padding:10px 20px}
+  header{padding:10px 20px; position:relative}
+  /* topo do PC: teia + aranha à esquerda, aranha de configurações à direita */
+  header .brand, header .themes{display:none}
+  .logo-pc{display:flex; align-items:center; gap:8px; flex:none; height:36px; padding-left:34px}
+  .teia{position:absolute; left:0; top:0; width:52px; height:52px; color:var(--bone); opacity:.75;
+    pointer-events:none}
+  .teia svg{display:block; width:100%; height:100%}
+  .logo-aranha{display:block; width:44px; height:32px; color:var(--bone); --olho:var(--ink)}
+  .btn-config{display:block}
+  nav button[data-tab="rede"]{display:none}
+  .config-topo{display:block; margin-bottom:10px}
+  /* aranha grande e discreta no espaço livre ao lado do mapa */
+  .aranha-deco{display:block; flex:1 1 0; min-height:0; margin-top:auto; max-height:230px;
+    color:var(--panel); --olho:var(--red); padding:10px 20px 4px}
+  .aranha-deco svg{max-width:280px; margin:0 auto}
+  html[data-theme="classico"] .aranha-deco{color:var(--panel2)}
   .brand{font-size:15px}
   .statusbar{font-size:10px; gap:14px}
   nav{justify-content:center}
@@ -248,7 +281,8 @@ input[type=text]{font-size:12px;letter-spacing:.5px}
   #poiList,#pinList,#alarmList,#memberList{display:grid;
     grid-template-columns:repeat(auto-fill,minmax(300px,1fr)); column-gap:8px}
   #poiList>.empty,#pinList>.empty,#alarmList>.empty,#memberList>.empty{grid-column:1/-1}
-  #joinBox{max-width:520px; width:100%; margin:0 auto}
+  /* configurações: tudo na mesma coluna centralizada */
+  #p-rede > *{max-width:620px; width:100%; margin-left:auto; margin-right:auto}
 }
 @media (min-width:1200px){
   .mapaside{flex-basis:380px}
@@ -267,6 +301,11 @@ input[type=text]{font-size:12px;letter-spacing:.5px}
     <div>
       <div class="brand">WEB<span>SENSE</span></div>
     </div>
+    <!-- só no PC: teia no canto e a aranha no lugar do nome -->
+    <div class="logo-pc" title="Web Sense" aria-label="Web Sense" role="img">
+      <span class="teia" id="teia"></span>
+      <span class="aranha-svg logo-aranha"></span>
+    </div>
     <div class="statusbar">
       <span><i class="dot off" id="dGps"></i><b id="sGps">GPS off</b></span>
       <span><i class="dot" id="dNet"></i><b id="sNet">Rede off</b></span>
@@ -277,6 +316,9 @@ input[type=text]{font-size:12px;letter-spacing:.5px}
       <button class="sw-classico" data-th="classico" aria-pressed="false" title="Clássico" aria-label="Tema claro"></button>
       <button class="sw-noturno" data-th="noturno" aria-pressed="false" title="Noturno" aria-label="Tema escuro"></button>
     </div>
+    <!-- só no PC: a aranha abre as configurações (tema e rede) -->
+    <button class="btn-config aranha-svg" id="btnConfig" aria-pressed="false"
+            title="Configurações" aria-label="Configurações"></button>
   </header>
 
   <nav role="tablist">
@@ -331,6 +373,7 @@ input[type=text]{font-size:12px;letter-spacing:.5px}
 
       <p class="note" id="gpsNote"></p>
       <span id="rLat" hidden></span><span id="rLon" hidden></span>
+      <div class="aranha-deco aranha-svg" aria-hidden="true"></div>
       </div>
     </section>
 
@@ -388,6 +431,16 @@ input[type=text]{font-size:12px;letter-spacing:.5px}
 
     <!-- ================= REDE ================= -->
     <section class="panel" id="p-rede">
+      <!-- no PC esta aba vira CONFIGURAÇÕES: tema em cima, rede embaixo -->
+      <div class="config-topo">
+        <div class="config-tit">CONFIGURAÇÕES</div>
+        <div class="sect">TEMA DO APP</div>
+        <div class="temas-grandes">
+          <button data-th="neon" aria-pressed="true"><i class="sw-neon"></i>NEON</button>
+          <button data-th="classico" aria-pressed="false"><i class="sw-classico"></i>CLÁSSICO</button>
+          <button data-th="noturno" aria-pressed="false"><i class="sw-noturno"></i>NOTURNO</button>
+        </div>
+      </div>
       <div id="joinBox">
         <div class="sect">ENTRAR NUMA REDE</div>
         <p class="note" id="netWarn" style="display:none;margin:12px 0"><b>Sem servidor por trás.</b> Nesta versão a rede só guarda dados neste aparelho — os outros não vão te ver.</p>
@@ -706,15 +759,57 @@ async function setTheme(t){
   document.documentElement.dataset.theme = t;
   const bg = { neon:'#080B1A', classico:'#E8EAF0', noturno:'#08080B' }[t] || '#080B1A';
   const mt = document.querySelector('meta[name="theme-color"]'); if(mt) mt.content = bg;
-  document.querySelectorAll('.themes button').forEach(b=>
+  document.querySelectorAll('[data-th]').forEach(b=>
     b.setAttribute('aria-pressed', b.dataset.th === t));
   loadColors();
   mundoOk = false;          // tema novo = cores novas, redesenha o mapa
   await sSet('theme', t);
 }
-document.querySelectorAll('.themes button').forEach(b=>{
+document.querySelectorAll('[data-th]').forEach(b=>{
   b.onclick = ()=>{ setTheme(b.dataset.th); chirp(); };
 });
+
+/* ============ a aranha ============
+   Copiada quadradinho por quadradinho do desenho feito à mão pela dona do app
+   (o mesmo do ícone). X = corpo (cor do texto, "currentColor"), E = olho
+   (cor de --olho). Vira SVG, então fica nítida em qualquer tamanho. */
+const ARANHA_DESENHO = [
+  '.XX........XX.',
+  'X..X.XXXX.X..X',
+  '....XXXXXX....',
+  '.XXXXXXXXXXXX.',
+  'X...XXXXXX...X',
+  '..XXXEXXEXXX..',
+  '.X..XXXXXX..X.',
+  'X..X.X..X.X..X',
+  '..X........X..',
+  '..X........X..'
+];
+function aranhaSVG(){
+  let r = '';
+  ARANHA_DESENHO.forEach((linha, y) => [...linha].forEach((c, x) => {
+    if(c === 'X') r += `<rect x="${x}" y="${y}" width="1.02" height="1.02" fill="currentColor"/>`;
+    if(c === 'E') r += `<rect x="${x}" y="${y}" width="1.02" height="1.02" style="fill:var(--olho,#E8362B)"/>`;
+  }));
+  return `<svg viewBox="0 0 14 10" shape-rendering="crispEdges" aria-hidden="true">${r}</svg>`;
+}
+document.querySelectorAll('.aranha-svg').forEach(el => { el.innerHTML = aranhaSVG(); });
+// teia no canto: fios saindo do canto e voltas em linha reta entre eles
+(function(){
+  const fios = [0, 22.5, 45, 67.5, 90].map(a => a * Math.PI / 180);
+  let d = '';
+  fios.forEach(a => { d += `M0 0L${(52*Math.cos(a)).toFixed(1)} ${(52*Math.sin(a)).toFixed(1)}`; });
+  [12, 23, 34, 45].forEach(r => fios.forEach((a, i) => {
+    const x = (r*Math.cos(a)).toFixed(1), y = (r*Math.sin(a)).toFixed(1);
+    d += (i ? 'L' : 'M') + x + ' ' + y;
+  }));
+  $('#teia').innerHTML = `<svg viewBox="0 0 52 52" aria-hidden="true"><path d="${d}" fill="none" stroke="currentColor" stroke-width="1"/></svg>`;
+})();
+// no PC, a aranha do topo abre/fecha as configurações (que é a aba REDE com o tema em cima)
+$('#btnConfig').onclick = ()=>{
+  const aberta = $('#p-rede').classList.contains('on');
+  abreAba(aberta ? 'mapa' : 'rede'); chirp();
+};
 
 function hash(x,y){
   let h = (x*374761393 + y*668265263) | 0;
@@ -985,6 +1080,7 @@ setInterval(()=>{
 function abreAba(t){
   document.querySelectorAll('nav button').forEach(x => x.setAttribute('aria-selected', x.dataset.tab === t));
   document.querySelectorAll('.panel').forEach(p => p.classList.toggle('on', p.id === 'p-' + t));
+  $('#btnConfig').setAttribute('aria-pressed', t === 'rede');
   if(t === 'mapa') setTimeout(fit, 30);
 }
 async function tracarRota(lat, lon, nome){
